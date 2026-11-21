@@ -7,13 +7,16 @@ every other path.
 
 from __future__ import annotations
 
+import math
 import os
 import time
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -34,6 +37,21 @@ app = FastAPI(
 )
 replay = obs.Replay(state)
 TRACING = obs.setup_tracing(app)
+
+
+def _json_safe(value: Any) -> Any:
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return value
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": _json_safe(jsonable_encoder(exc.errors()))})
 
 
 @app.middleware("http")
@@ -116,8 +134,11 @@ def incident(incident_id: str) -> dict:
     return state.incident_detail(found)
 
 
+FiniteFloat = Annotated[float, Field(allow_inf_nan=False)]
+
+
 class PredictRequest(BaseModel):
-    features: dict[str, float] = Field(
+    features: dict[str, FiniteFloat] = Field(
         default_factory=dict, description="Feature window; missing features take neutral values."
     )
     incident_id: str | None = None

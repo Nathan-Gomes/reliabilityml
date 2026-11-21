@@ -1,3 +1,5 @@
+import pytest
+
 from reliabilityml.gate.validate import EXAMPLES, validate
 
 
@@ -21,6 +23,18 @@ def test_predict_contract(client):
     ).json()
     assert {"prediction", "confidence", "probabilities", "rules_baseline"} <= set(body)
     assert client.post("/predict", json={"features": {"not_a_feature": 1}}).status_code == 422
+
+
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
+def test_predict_rejects_non_finite_feature_values(client, value):
+    response = client.post(
+        "/predict",
+        content=f'{{"features":{{"db_saturation_ratio":{value}}}}}',
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == "Input should be a finite number"
 
 
 def test_slo_contract(client):
