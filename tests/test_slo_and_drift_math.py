@@ -39,6 +39,22 @@ def test_multiwindow_alert_needs_both_windows():
     assert (quiet["severity"] == "page").sum() == 0
 
 
+def test_burn_alert_peak_excludes_the_minute_when_the_alert_clears():
+    idx = pd.date_range("2026-01-01", periods=61, freq="min")
+    sli = pd.DataFrame({"total": 1000.0, "bad_availability": 0.0}, index=idx)
+    sli.loc[idx[55], "bad_availability"] = 900.0
+    # The spike leaves the five-minute window at minute 60, but the hour's burn still rises.
+    sli.loc[idx[60], "bad_availability"] = 50.0
+
+    alerts = slo.burn_alerts(sli, "bad_availability", slo.AVAILABILITY)
+
+    assert len(alerts) == 1
+    alert = alerts.iloc[0]
+    assert alert["start"] == idx[59]
+    assert alert["end"] == idx[60]
+    assert alert["peak_long"] == pytest.approx(15.0)
+
+
 def test_latency_sli_from_lognormal_fit():
     # median 100 ms, p95 300 ms -> exactly 95% under 300 ms
     assert slo.latency_good_share(np.array([100.0]), np.array([300.0]))[0] == pytest.approx(0.95, abs=1e-6)

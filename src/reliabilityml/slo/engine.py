@@ -94,6 +94,7 @@ def burn_alerts(sli: pd.DataFrame, column: str, slo: Slo) -> pd.DataFrame:
         # A rule can only fire once its long window is full of data; a 3-day window holding one hour
         # of history would otherwise page on the first few errors.
         firing &= sli.index >= sli.index[0] + pd.Timedelta(rule.long) - pd.Timedelta(minutes=1)
+        firing_burn = long.where(firing)
         start = None
         for ts, on in firing.items():
             if on and start is None:
@@ -105,7 +106,7 @@ def burn_alerts(sli: pd.DataFrame, column: str, slo: Slo) -> pd.DataFrame:
                         "rule": f"{rule.long}/{rule.short} > {rule.threshold:g}",
                         "start": start,
                         "end": ts,
-                        "peak_long": float(long[start:ts].max()),
+                        "peak_long": float(firing_burn[start:ts].max()),
                     }
                 )
                 start = None
@@ -116,7 +117,7 @@ def burn_alerts(sli: pd.DataFrame, column: str, slo: Slo) -> pd.DataFrame:
                     "rule": f"{rule.long}/{rule.short} > {rule.threshold:g}",
                     "start": start,
                     "end": firing.index[-1],
-                    "peak_long": float(long[start:].max()),
+                    "peak_long": float(firing_burn[start:].max()),
                 }
             )
     return pd.DataFrame(rows, columns=["severity", "rule", "start", "end", "peak_long"])
