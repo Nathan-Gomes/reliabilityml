@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -77,14 +78,19 @@ def chunk_documents(docs: list[Document], overlap_sentences: int = 1) -> list[Ch
     chunks = []
     for doc in docs:
         sections = re.split(r"^## ", doc.body, flags=re.MULTILINE)
+        slug_counts: Counter[str] = Counter()
         previous_tail = ""
         for block in sections[1:]:
             heading, _, content = block.partition("\n")
+            slug = _slug(heading) or "section"
+            slug_counts[slug] += 1
+            # Slugs cannot contain consecutive hyphens, so suffixes cannot shadow another heading.
+            section_id = f"{slug}--{slug_counts[slug]}" if slug_counts[slug] > 1 else slug
             content = content.strip()
             text = content if not previous_tail else f"(Context: {previous_tail})\n{content}"
             chunks.append(
                 Chunk(
-                    chunk_id=f"{doc.doc_id}#{_slug(heading)}",
+                    chunk_id=f"{doc.doc_id}#{section_id}",
                     doc_id=doc.doc_id,
                     title=doc.title,
                     section=heading.strip(),
